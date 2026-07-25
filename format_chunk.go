@@ -3,7 +3,9 @@ package wavebin
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
+	"math"
 
 	"github.com/karupanerura/riffbin"
 )
@@ -14,6 +16,10 @@ type FormatChunk interface {
 	Bytes() []byte
 }
 
+// BasicFormatChunk is the legacy 14-byte WAVEFORMAT layout without the
+// wBitsPerSample field. It exists to parse old files; prefer
+// ExtendedFormatChunk when writing, because even PCM requires the
+// 16-byte PCMWAVEFORMAT layout.
 type BasicFormatChunk struct {
 	MetaFormat
 }
@@ -45,7 +51,14 @@ func (f *BasicFormatChunk) ReadFrom(r io.Reader) (int64, error) {
 		averageBytesPerSecond: binary.LittleEndian.Uint32(b[8:12]),
 		blockAlign:            binary.LittleEndian.Uint16(b[12:14]),
 	}
-	mf.significantBitsPerSample = 8 * mf.blockAlign / mf.channels
+	if mf.channels == 0 {
+		return 14, fmt.Errorf("%w: %d", ErrUnexpectedChannels, mf.channels)
+	}
+	significantBitsPerSample := 8 * uint32(mf.blockAlign) / uint32(mf.channels)
+	if significantBitsPerSample > math.MaxUint16 {
+		return 14, fmt.Errorf("%w: %d", ErrUnexpectedBlockAlign, mf.blockAlign)
+	}
+	mf.significantBitsPerSample = uint16(significantBitsPerSample)
 	f.MetaFormat = mf
 
 	return 14, nil
@@ -58,6 +71,9 @@ func (f *BasicFormatChunk) Chunk() riffbin.Chunk {
 	}
 }
 
+// ExtendedFormatChunk is the WAVEFORMATEX layout: 16 bytes for PCM,
+// 18 bytes (cbSize=0) for other formats, and 18+cbSize bytes when the
+// format carries an extension (e.g. WAVE_FORMAT_EXTENSIBLE).
 type ExtendedFormatChunk struct {
 	MetaFormat
 }
@@ -65,7 +81,10 @@ type ExtendedFormatChunk struct {
 func (f *ExtendedFormatChunk) Bytes() (b []byte) {
 	s := 16
 	ef := f.ExtraField()
-	if len(ef) != 0 {
+	// WAVEFORMATEX requires the cbSize field for any non-PCM format,
+	// even when the extension itself is empty (e.g. IEEE float).
+	needCbSize := len(ef) != 0 || f.CompressionCode() != uint16(PCMCompressionCode)
+	if needCbSize {
 		s += 2 + len(ef)
 	}
 	b = make([]byte, s)
@@ -76,7 +95,7 @@ func (f *ExtendedFormatChunk) Bytes() (b []byte) {
 	binary.LittleEndian.PutUint32(b[8:12], f.AverageBytesPerSecond())
 	binary.LittleEndian.PutUint16(b[12:14], f.BlockAlign())
 	binary.LittleEndian.PutUint16(b[14:16], f.SignificantBitsPerSample())
-	if len(ef) != 0 {
+	if needCbSize {
 		binary.LittleEndian.PutUint16(b[16:18], uint16(len(ef)))
 		copy(b[18:], ef)
 	}
@@ -104,9 +123,10 @@ func (f *ExtendedFormatChunk) ReadFrom(r io.Reader) (int64, error) {
 
 	n, err = io.ReadFull(r, b[:2])
 	if errors.Is(err, io.EOF) {
+		// A 16-byte fmt chunk without the cbSize field (e.g. plain PCM).
 		return int64(len(b)), nil
 	} else if err != nil {
-		return int64(len(b) + n), nil
+		return int64(len(b) + n), err
 	}
 
 	extraFieldSize := binary.LittleEndian.Uint16(b[:2])
