@@ -1,6 +1,9 @@
 package wavebin
 
 import (
+	"bytes"
+	"sort"
+
 	"github.com/karupanerura/riffbin"
 )
 
@@ -101,11 +104,29 @@ type InfoChunk struct {
 }
 
 func (f *InfoChunk) Chunk() riffbin.Chunk {
+	keys := make([]InfoKey, 0, len(f.Data))
+	for key := range f.Data {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		return bytes.Compare(keys[i][:], keys[j][:]) < 0
+	})
+
 	payload := make([]riffbin.Chunk, 0, len(f.Data))
-	for key, value := range f.Data {
+	for _, key := range keys {
+		// INFO values are ZSTR: append the NUL terminator, plus one more NUL
+		// when needed to keep the chunk body even for RIFF word alignment.
+		value := f.Data[key]
+		body := make([]byte, 0, len(value)+2)
+		body = append(body, value...)
+		body = append(body, 0x00)
+		if len(body)%2 != 0 {
+			body = append(body, 0x00)
+		}
+
 		payload = append(payload, &riffbin.OnMemorySubChunk{
 			ID:      key,
-			Payload: []byte(value),
+			Payload: body,
 		})
 	}
 
