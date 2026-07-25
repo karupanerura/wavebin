@@ -2,12 +2,27 @@ package wavebin
 
 import "encoding/binary"
 
+// CompressionCode is a WAVE format tag (wFormatTag) value.
 type CompressionCode uint16
 
+// Well-known WAVE format tags.
 const (
-	pcmCompressionCode        CompressionCode = 0x0001
-	ieeeFloatCompressionCode  CompressionCode = 0x0003
-	extensibleCompressionCode CompressionCode = 0xFFFE
+	PCMCompressionCode        CompressionCode = 0x0001 // WAVE_FORMAT_PCM
+	ADPCMCompressionCode      CompressionCode = 0x0002 // WAVE_FORMAT_ADPCM (Microsoft ADPCM)
+	IEEEFloatCompressionCode  CompressionCode = 0x0003 // WAVE_FORMAT_IEEE_FLOAT
+	ALawCompressionCode       CompressionCode = 0x0006 // WAVE_FORMAT_ALAW
+	MuLawCompressionCode      CompressionCode = 0x0007 // WAVE_FORMAT_MULAW
+	MP3CompressionCode        CompressionCode = 0x0055 // WAVE_FORMAT_MPEGLAYER3
+	ExtensibleCompressionCode CompressionCode = 0xFFFE // WAVE_FORMAT_EXTENSIBLE
+)
+
+// SubFormat GUIDs for WAVE_FORMAT_EXTENSIBLE in wire byte order,
+// derived from KSDATAFORMAT_SUBTYPE_* ({XXXXXXXX-0000-0010-8000-00AA00389B71}).
+var (
+	SubFormatPCM       = [16]byte{0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}
+	SubFormatIEEEFloat = [16]byte{0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}
+	SubFormatALaw      = [16]byte{0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}
+	SubFormatMuLaw     = [16]byte{0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}
 )
 
 type Channels uint16
@@ -67,8 +82,23 @@ func (f *rawMetaFormat) BlockAlign() uint16 {
 	return f.blockAlign
 }
 
-func (f rawMetaFormat) ExtraField() []byte {
+func (f *rawMetaFormat) ExtraField() []byte {
 	return f.extraField
+}
+
+// NewCustomMetaFormat creates a MetaFormat with an arbitrary compression code.
+// All fields are used verbatim: blockAlign and averageBytesPerSecond are not
+// derived from the other fields because their semantics depend on the codec.
+func NewCustomMetaFormat(compressionCode CompressionCode, channels Channels, samplesPerSecond SamplesPerSecond, significantBitsPerSample SignificantBitsPerSample, blockAlign uint16, averageBytesPerSecond uint32, extraField []byte) MetaFormat {
+	return &rawMetaFormat{
+		compressionCode:          uint16(compressionCode),
+		channels:                 uint16(channels),
+		samplesPerSecond:         uint32(samplesPerSecond),
+		significantBitsPerSample: uint16(significantBitsPerSample),
+		averageBytesPerSecond:    averageBytesPerSecond,
+		blockAlign:               blockAlign,
+		extraField:               extraField,
+	}
 }
 
 type commonMetaFormat struct {
@@ -94,7 +124,8 @@ func (f *commonMetaFormat) AverageBytesPerSecond() uint32 {
 }
 
 func (f *commonMetaFormat) BlockAlign() uint16 {
-	return f.Channels() * f.SignificantBitsPerSample() / 8
+	// Each sample is stored in a whole-byte container, rounded up.
+	return uint16(uint32(f.Channels()) * ((uint32(f.SignificantBitsPerSample()) + 7) / 8))
 }
 
 func (f *commonMetaFormat) ExtraField() []byte {
@@ -116,7 +147,7 @@ func NewPCMMetaFormat(channels Channels, samplesPerSecond SamplesPerSecond, sign
 }
 
 func (f *PCMMetaFormat) CompressionCode() uint16 {
-	return uint16(pcmCompressionCode)
+	return uint16(PCMCompressionCode)
 }
 
 type IEEEFloatMetaFormat struct {
@@ -134,7 +165,7 @@ func NewIEEEFloatMetaFormat(channels Channels, samplesPerSecond SamplesPerSecond
 }
 
 func (f *IEEEFloatMetaFormat) CompressionCode() uint16 {
-	return uint16(ieeeFloatCompressionCode)
+	return uint16(IEEEFloatCompressionCode)
 }
 
 type ValidBitsPerSample uint16
@@ -183,7 +214,7 @@ func NewExtensibleMetaFormat(channels Channels, samplesPerSecond SamplesPerSecon
 }
 
 func (f *ExtensibleMetaFormat) CompressionCode() uint16 {
-	return uint16(extensibleCompressionCode)
+	return uint16(ExtensibleCompressionCode)
 }
 
 func (f *ExtensibleMetaFormat) ExtraField() (b []byte) {
