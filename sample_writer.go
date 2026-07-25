@@ -6,6 +6,11 @@ import (
 	"github.com/karupanerura/riffbin"
 )
 
+// CreateSampleWriter writes the RIFF headers to w and returns a writer that
+// streams sample bytes into the data chunk. Close it to finalize the chunk sizes.
+//
+// For any non-PCM format the WAVE specification requires a fact chunk:
+// pass a *FactChunk via extras in that case.
 func CreateSampleWriter(w io.WriteSeeker, format FormatChunk, extras ...ChunkProvider) (io.WriteCloser, error) {
 	cw, err := riffbin.NewIncompleteChunkWriter(w)
 	if err != nil {
