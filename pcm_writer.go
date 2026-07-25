@@ -9,10 +9,11 @@ type PCMWriter[T PCMSample] struct {
 }
 
 func (w *PCMWriter[T]) WriteSamples(samples ...T) (n int64, err error) {
-	var buf [4]byte
+	var buf [64]byte
 	var bufLen int
 	for _, sample := range samples {
-		if len(buf)-bufLen < sample.ByteSize() {
+		byteSize := sample.ByteSize()
+		if len(buf)-bufLen < byteSize {
 			// flush
 			var nn int
 			nn, err = w.W.Write(buf[:bufLen])
@@ -23,9 +24,23 @@ func (w *PCMWriter[T]) WriteSamples(samples ...T) (n int64, err error) {
 
 			bufLen = 0
 		}
+		if byteSize > len(buf) {
+			// too large for the buffer: write it directly
+			b := make([]byte, byteSize)
+			sample.PutSamples(b)
+
+			var nn int
+			nn, err = w.W.Write(b)
+			n += int64(nn)
+			if err != nil {
+				return
+			}
+
+			continue
+		}
 
 		sample.PutSamples(buf[bufLen:])
-		bufLen += sample.ByteSize()
+		bufLen += byteSize
 	}
 	if bufLen > 0 {
 		// flush
