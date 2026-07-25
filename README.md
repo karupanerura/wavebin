@@ -125,12 +125,9 @@ if err != nil {
 
 # Known limitations
 
-* RIFF word alignment: riffbin up to v0.0.6 neither writes nor skips the padding byte
-  that the RIFF specification requires after an odd-sized chunk. The chunks wavebin
-  itself produces (fmt, fact, LIST INFO) are always even-sized by construction, but a
-  `data` chunk with an odd byte length is written without the trailing padding byte,
-  and parsing third-party files that contain padded odd-sized chunks fails until a
-  fixed riffbin release is available.
 * RF64/BW64 (files larger than 4GiB) are not supported.
 * `ParseWaveRIFF` does not preserve unknown chunks (e.g. `cue `, `smpl`, `bext`):
   they are either rejected or skipped.
+
+Note: RIFF word alignment (the padding byte after an odd-sized chunk) is handled by
+riffbin v0.1.0 or later, which this module requires via go.mod.
