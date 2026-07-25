@@ -7,8 +7,15 @@ import (
 	"github.com/karupanerura/riffbin"
 )
 
+// SampleLength is the number of sample frames per channel in the data chunk.
 type SampleLength uint32
 
+// FactChunk represents the WAVE fact chunk.
+//
+// The WAVE specification requires a fact chunk for every format other than
+// WAVE_FORMAT_PCM. wavebin does not emit it automatically: pass a *FactChunk
+// via the extras argument of CreateCompletedRIFF, CreateIncompleteRIFF or
+// CreateSampleWriter when writing non-PCM data.
 type FactChunk struct {
 	SampleLength
 }
