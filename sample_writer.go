@@ -18,7 +18,7 @@ func CreateSampleWriter(w io.WriteSeeker, format FormatChunk, extras ...ChunkPro
 
 	errCh := make(chan error, 1)
 	go func() {
-		_, err := cw.Write(riffChunk)
+		_, err := cw.WriteChunk(riffChunk)
 		_ = pr.CloseWithError(err) // always be nil
 		errCh <- err
 		close(errCh)

@@ -3,6 +3,7 @@ package wavebin
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/karupanerura/riffbin"
@@ -45,6 +46,12 @@ func (f *BasicFormatChunk) ReadFrom(r io.Reader) (int64, error) {
 		averageBytesPerSecond: binary.LittleEndian.Uint32(b[8:12]),
 		blockAlign:            binary.LittleEndian.Uint16(b[12:14]),
 	}
+
+	// WAVEFORMAT carries no sample width, so derive it from the frame size.
+	// A channel count of zero is malformed and would divide by zero here.
+	if mf.channels == 0 {
+		return 14, fmt.Errorf("%w: zero channels", ErrUnexpectedChunkSize)
+	}
 	mf.significantBitsPerSample = 8 * mf.blockAlign / mf.channels
 	f.MetaFormat = mf
 
@@ -65,7 +72,10 @@ type ExtendedFormatChunk struct {
 func (f *ExtendedFormatChunk) Bytes() (b []byte) {
 	s := 16
 	ef := f.ExtraField()
-	if len(ef) != 0 {
+	// WAVEFORMATEX requires cbSize for every format other than uncompressed PCM,
+	// even when there is no extension to describe.
+	withSize := len(ef) != 0 || f.CompressionCode() != uint16(pcmCompressionCode)
+	if withSize {
 		s += 2 + len(ef)
 	}
 	b = make([]byte, s)
@@ -76,7 +86,7 @@ func (f *ExtendedFormatChunk) Bytes() (b []byte) {
 	binary.LittleEndian.PutUint32(b[8:12], f.AverageBytesPerSecond())
 	binary.LittleEndian.PutUint16(b[12:14], f.BlockAlign())
 	binary.LittleEndian.PutUint16(b[14:16], f.SignificantBitsPerSample())
-	if len(ef) != 0 {
+	if withSize {
 		binary.LittleEndian.PutUint16(b[16:18], uint16(len(ef)))
 		copy(b[18:], ef)
 	}
@@ -102,14 +112,18 @@ func (f *ExtendedFormatChunk) ReadFrom(r io.Reader) (int64, error) {
 	}
 	f.MetaFormat = mf
 
+	// cbSize is absent in PCMWAVEFORMAT and present from WAVEFORMATEX onwards
 	n, err = io.ReadFull(r, b[:2])
 	if errors.Is(err, io.EOF) {
 		return int64(len(b)), nil
 	} else if err != nil {
-		return int64(len(b) + n), nil
+		return int64(len(b) + n), err
 	}
 
 	extraFieldSize := binary.LittleEndian.Uint16(b[:2])
+	if extraFieldSize == 0 {
+		return int64(len(b) + 2), nil
+	}
 	mf.extraField = make([]byte, extraFieldSize)
 	n, err = io.ReadFull(r, mf.extraField)
 	if err != nil {

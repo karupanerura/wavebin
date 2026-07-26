@@ -1,10 +1,15 @@
 package wavebin
 
 import (
+	"bytes"
+	"sort"
+
 	"github.com/karupanerura/riffbin"
 )
 
 type InfoKey [4]byte
+
+func (k InfoKey) String() string { return string(k[:]) }
 
 var (
 	InfoRatedAGES               = InfoKey{'A', 'G', 'E', 'S'}
@@ -101,11 +106,19 @@ type InfoChunk struct {
 }
 
 func (f *InfoChunk) Chunk() riffbin.Chunk {
-	payload := make([]riffbin.Chunk, 0, len(f.Data))
-	for key, value := range f.Data {
+	// map iteration order is random, so sort the keys to keep the output reproducible
+	keys := make([]InfoKey, 0, len(f.Data))
+	for key := range f.Data {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool { return bytes.Compare(keys[i][:], keys[j][:]) < 0 })
+
+	payload := make([]riffbin.Chunk, 0, len(keys))
+	for _, key := range keys {
 		payload = append(payload, &riffbin.OnMemorySubChunk{
-			ID:      key,
-			Payload: []byte(value),
+			ID: riffbin.FourCC(key),
+			// INFO values are NUL-terminated strings (ZSTR)
+			Payload: append([]byte(f.Data[key]), 0x00),
 		})
 	}
 
