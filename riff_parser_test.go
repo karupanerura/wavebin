@@ -160,11 +160,11 @@ func TestParseWaveRIFF(t *testing.T) {
 							ListType: [4]byte{'I', 'N', 'F', 'O'},
 							Payload: []riffbin.Chunk{
 								&riffbin.OnMemorySubChunk{
-									ID:      wavebin.InfoCommentCMNT,
+									ID:      riffbin.FourCC(wavebin.InfoCommentCMNT),
 									Payload: []byte("this is a comment"),
 								},
 								&riffbin.OnMemorySubChunk{
-									ID:      wavebin.InfoArtistIART,
+									ID:      riffbin.FourCC(wavebin.InfoArtistIART),
 									Payload: []byte("The Beatles"),
 								},
 							},
@@ -256,11 +256,11 @@ func TestParseWaveRIFF(t *testing.T) {
 							ListType: [4]byte{'I', 'N', 'F', 'O'},
 							Payload: []riffbin.Chunk{
 								&riffbin.OnMemorySubChunk{
-									ID:      wavebin.InfoCommentCMNT,
+									ID:      riffbin.FourCC(wavebin.InfoCommentCMNT),
 									Payload: []byte("this is a comment"),
 								},
 								&riffbin.OnMemorySubChunk{
-									ID:      wavebin.InfoArtistIART,
+									ID:      riffbin.FourCC(wavebin.InfoArtistIART),
 									Payload: []byte("The Beatles"),
 								},
 							},
@@ -525,7 +525,7 @@ func TestParseWaveRIFF(t *testing.T) {
 				t.Errorf("factChunk diff = %s", df)
 			}
 
-			samples, err := io.ReadAll(sampleReader)
+			samples, err := io.ReadAll(sampleReader.Body())
 			if err != nil {
 				t.Fatal(err)
 			}

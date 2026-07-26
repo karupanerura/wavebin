@@ -7,14 +7,25 @@ import (
 )
 
 var (
-	waveBytes = [4]byte{'W', 'A', 'V', 'E'}
-	listBytes = [4]byte{'L', 'I', 'S', 'T'}
-	fmtBytes  = [4]byte{'f', 'm', 't', ' '}
-	factBytes = [4]byte{'f', 'a', 'c', 't'}
-	infoBytes = [4]byte{'I', 'N', 'F', 'O'}
-	dataBytes = [4]byte{'d', 'a', 't', 'a'}
-	junkBytes = [4]byte{'j', 'u', 'n', 'k'}
+	waveBytes = riffbin.MustFourCC("WAVE")
+	listBytes = riffbin.MustFourCC("LIST")
+	fmtBytes  = riffbin.MustFourCC("fmt")
+	factBytes = riffbin.MustFourCC("fact")
+	infoBytes = riffbin.MustFourCC("INFO")
+	dataBytes = riffbin.MustFourCC("data")
+
+	// Chunks reserved for alignment and padding. The RIFF specification spells them
+	// JUNK and "PAD "; the lowercase spelling is accepted because it occurs in the wild.
+	junkBytes      = riffbin.MustFourCC("JUNK")
+	lowerJunkBytes = riffbin.MustFourCC("junk")
+	padBytes       = riffbin.MustFourCC("PAD")
 )
+
+// isPaddingChunk reports whether id names a chunk that carries no information and
+// exists only to align or reserve space.
+func isPaddingChunk(id riffbin.FourCC) bool {
+	return id == junkBytes || id == lowerJunkBytes || id == padBytes
+}
 
 type ChunkProvider interface {
 	Chunk() riffbin.Chunk

@@ -13,12 +13,18 @@ Go module implementing for WAVE binary format.
 
 There has never been a library that can be used without pre-determining the binary size in Go.
 
+# Requirements
+
+Go 1.21 or later, and [riffbin](https://github.com/karupanerura/riffbin) v0.2.0 or later.
+riffbin v0.2.0 reworked its API around the RIFF specification, so wavebin no longer builds
+against earlier versions.
+
 # Examples
 
 ## Example1: write WAVE file
 
 ```go
-_, err := riffbin.NewCompletedChunkWriter(w).Write(
+_, err := riffbin.NewCompletedChunkWriter(w).WriteChunk(
 	wavebin.CreateCompletedRIFF(
 		&wavebin.ExtendedFormatChunk{
 			MetaFormat: wavebin.NewPCMMetaFormat(wavebin.MonoralChannels, 44100, 8),
@@ -36,7 +42,7 @@ if err != nil {
 	panic(err)
 }
 
-_, err = w.Write(
+_, err = w.WriteChunk(
 	wavebin.CreateIncompleteRIFF(
 		&wavebin.ExtendedFormatChunk{
 			MetaFormat: wavebin.NewPCMMetaFormat(wavebin.MonoralChannels, 44100, 8),
@@ -72,6 +78,43 @@ if err != nil {
 }
 ```
 
+## Example3.5: read a WAVE file
+
+`ParseWaveRIFF` validates the file against the WAVE specification: the format chunk must
+precede the sample data, no chunk may appear twice, the block align and average bytes per
+second must agree with the rest of the format, the sample data must hold whole frames, and
+every format other than uncompressed PCM needs a `fact` chunk. `JUNK` and `PAD ` are skipped.
+
+```go
+f, err := os.Open("sample.wav")
+if err != nil {
+	panic(err)
+}
+defer f.Close()
+
+riffChunk, err := riffbin.ReadSections(f)
+if err != nil {
+	panic(err)
+}
+
+format, info, fact, samples, err := wavebin.ParseWaveRIFF(riffChunk, false)
+if err != nil {
+	panic(err)
+}
+
+fmt.Println(format.Channels(), format.SamplesPerSecond(), format.SignificantBitsPerSample())
+if info != nil {
+	fmt.Println(info.Data[wavebin.InfoArtistIART])
+}
+if fact != nil {
+	fmt.Println(fact.SampleLength)
+}
+io.Copy(io.Discard, samples.Body())
+```
+
+Pass `true` as the second argument to skip chunks wavebin does not recognize instead of
+reporting `ErrUnknownChunk`.
+
 ## Example4: write WAVE file to io.WriteCloser with PCMWriter
 
 ```go
@@ -83,7 +126,7 @@ if err != nil {
 }
 
 bw := bufio.NewWriter(w) // bufio for performance
-pcmWriter := &wavebin.PCMWriter{W: bw}
+pcmWriter := &wavebin.PCMWriter[wavebin.PCM16BitStereoSample]{W: bw}
 
 // write samples
 max := 2000 * int(math.Ceil(44100/440))
