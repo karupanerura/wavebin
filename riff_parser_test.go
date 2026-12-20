@@ -1,6 +1,9 @@
 package wavebin_test
 
 import (
+	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -534,4 +537,47 @@ func TestParseWaveRIFF(t *testing.T) {
 			}
 		})
 	}
+}
+
+func ExampleParseWaveRIFF() {
+	var buf bytes.Buffer
+	_, err := riffbin.NewCompletedChunkWriter(&buf).Write(
+		wavebin.CreateCompletedRIFF(
+			&wavebin.ExtendedFormatChunk{
+				MetaFormat: wavebin.NewPCMMetaFormat(wavebin.StereoChannels, 44100, 16),
+			},
+			[]byte{0x01, 0x00, 0xff, 0xff, 0x02, 0x00, 0xfe, 0xff},
+		),
+	)
+	if err != nil {
+		panic(err)
+	}
+
+	riffChunk, err := riffbin.ReadFull(&buf)
+	if err != nil {
+		panic(err)
+	}
+
+	// pass true to skip the chunks wavebin does not know instead of failing on them
+	format, _, _, data, err := wavebin.ParseWaveRIFF(riffChunk, true)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(format.Channels(), format.SamplesPerSecond(), format.SignificantBitsPerSample())
+
+	r := wavebin.NewPCMReader[wavebin.PCM16BitStereoSample](data, wavebin.PCM16BitStereoSampleParser{})
+	for {
+		sample, err := r.ReadSample()
+		if errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			panic(err)
+		}
+		fmt.Println(sample.L, sample.R)
+	}
+
+	// Output:
+	// 2 44100 16
+	// 1 -1
+	// 2 -2
 }
