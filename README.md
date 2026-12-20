@@ -83,12 +83,12 @@ if err != nil {
 }
 
 bw := bufio.NewWriter(w) // bufio for performance
-pcmWriter := &wavebin.PCMWriter{W: bw}
+pcmWriter := &wavebin.PCMWriter[wavebin.PCM16BitStereoSample]{W: bw}
 
 // write samples
 max := 2000 * int(math.Ceil(44100/440))
 for i := 0; i < max; i++ {
-    sample := wavebin.PCM16BitStereoSample{
+	sample := wavebin.PCM16BitStereoSample{
 		L: int16(math.Floor((float64(i) / float64(max)) * 32767 * math.Sin(2.0*math.Pi*float64(i)/(44100/440)))),
 		R: int16(math.Floor((float64(i) / float64(max)) * 32767 * math.Sin(2.0*math.Pi*float64(i)/(44100/110)))),
 	}
@@ -105,5 +105,35 @@ if err != nil {
 err = w.Close()
 if err != nil {
 	panic(err)
+}
+```
+
+## Example5: read WAVE file
+
+```go
+riffChunk, err := riffbin.ReadFull(f)
+if err != nil {
+	panic(err)
+}
+
+// pass true to skip the chunks wavebin does not know instead of failing on them
+format, info, fact, data, err := wavebin.ParseWaveRIFF(riffChunk, true)
+if err != nil {
+	panic(err)
+}
+_, _ = info, fact // nil when the file has no LIST INFO / fact chunk
+
+fmt.Println(format.Channels(), format.SamplesPerSecond(), format.SignificantBitsPerSample())
+
+// data is the sample data; read it as it is or decode it sample by sample
+r := wavebin.NewPCMReader[wavebin.PCM16BitStereoSample](data, wavebin.PCM16BitStereoSampleParser{})
+for {
+	sample, err := r.ReadSample()
+	if errors.Is(err, io.EOF) {
+		break
+	} else if err != nil {
+		panic(err)
+	}
+	fmt.Println(sample.L, sample.R)
 }
 ```
