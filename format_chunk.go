@@ -45,7 +45,10 @@ func (f *BasicFormatChunk) ReadFrom(r io.Reader) (int64, error) {
 		averageBytesPerSecond: binary.LittleEndian.Uint32(b[8:12]),
 		blockAlign:            binary.LittleEndian.Uint16(b[12:14]),
 	}
-	mf.significantBitsPerSample = 8 * mf.blockAlign / mf.channels
+	if mf.channels == 0 {
+		return int64(n), errors.New("cannot derive sample width with zero channels")
+	}
+	mf.significantBitsPerSample = uint16(8 * uint32(mf.blockAlign) / uint32(mf.channels))
 	f.MetaFormat = mf
 
 	return 14, nil
@@ -106,13 +109,16 @@ func (f *ExtendedFormatChunk) ReadFrom(r io.Reader) (int64, error) {
 	if errors.Is(err, io.EOF) {
 		return int64(len(b)), nil
 	} else if err != nil {
-		return int64(len(b) + n), nil
+		return int64(len(b) + n), err
 	}
 
 	extraFieldSize := binary.LittleEndian.Uint16(b[:2])
 	mf.extraField = make([]byte, extraFieldSize)
 	n, err = io.ReadFull(r, mf.extraField)
-	if err != nil {
+	// Some writers declare more extension bytes than the fmt chunk contains.
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		mf.extraField = mf.extraField[:n]
+	} else if err != nil {
 		return int64(len(b) + 2 + n), err
 	}
 

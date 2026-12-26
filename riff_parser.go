@@ -92,7 +92,11 @@ func parseFormatChunk(chunk riffbin.Chunk) (FormatChunk, error) {
 		return nil, fmt.Errorf("RIFF[WAVE].fmt: %w", ErrUnexpectedChunkType)
 	}
 
-	if subChunk.BodySize() == 14 {
+	size := subChunk.BodySize()
+	if size < 14 || size == 15 || size == 17 {
+		return nil, fmt.Errorf("RIFF[WAVE].fmt: %w", ErrUnexpectedChunkSize)
+	}
+	if size == 14 {
 		fmtChunk := &BasicFormatChunk{}
 		_, err := fmtChunk.ReadFrom(subChunk)
 		if err != nil {
