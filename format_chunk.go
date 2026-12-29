@@ -65,7 +65,9 @@ type ExtendedFormatChunk struct {
 func (f *ExtendedFormatChunk) Bytes() (b []byte) {
 	s := 16
 	ef := f.ExtraField()
-	if len(ef) != 0 {
+	// Only plain PCM may omit cbSize; other formats need it even when it is 0.
+	hasExtraFieldSize := len(ef) != 0 || f.CompressionCode() != uint16(pcmCompressionCode)
+	if hasExtraFieldSize {
 		s += 2 + len(ef)
 	}
 	b = make([]byte, s)
@@ -76,7 +78,7 @@ func (f *ExtendedFormatChunk) Bytes() (b []byte) {
 	binary.LittleEndian.PutUint32(b[8:12], f.AverageBytesPerSecond())
 	binary.LittleEndian.PutUint16(b[12:14], f.BlockAlign())
 	binary.LittleEndian.PutUint16(b[14:16], f.SignificantBitsPerSample())
-	if len(ef) != 0 {
+	if hasExtraFieldSize {
 		binary.LittleEndian.PutUint16(b[16:18], uint16(len(ef)))
 		copy(b[18:], ef)
 	}

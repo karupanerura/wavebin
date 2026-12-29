@@ -47,6 +47,26 @@ func TestExtendedFormatChunk(t *testing.T) {
 			t.Log(hex.Dump(expected))
 		}
 	})
+	t.Run("NonPCMWithoutExtraField", func(t *testing.T) {
+		f := wavebin.ExtendedFormatChunk{
+			MetaFormat: wavebin.NewIEEEFloatMetaFormat(wavebin.StereoChannels, 44100, 32),
+		}
+
+		expected := []byte{
+			0x03, 0x00, // Compression Code (IEEE float)
+			0x02, 0x00, // Number of channels (Stereo)
+			0x44, 0xAC, 0x00, 0x00, // Sample rate (44.1kHz)
+			0x20, 0x62, 0x05, 0x00, // Average bytes per second (44.1kHz/Stereo)
+			0x08, 0x00, // Block align (32bit/Stereo)
+			0x20, 0x00, // Significant bits per sample (32bit)
+			0x00, 0x00, // extra field size
+		}
+		if !bytes.Equal(f.Bytes(), expected) {
+			t.Errorf("Invalid Bytes: %v", f.Bytes())
+			t.Log(hex.Dump(f.Bytes()))
+			t.Log(hex.Dump(expected))
+		}
+	})
 	t.Run("WithExtraField", func(t *testing.T) {
 		f := wavebin.ExtendedFormatChunk{
 			MetaFormat: wavebin.NewExtensibleMetaFormat(wavebin.MonoralChannels, 44100, 8, 8, wavebin.ChannelMaskFrontCenter, [16]byte{

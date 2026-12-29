@@ -93,8 +93,9 @@ func (f *commonMetaFormat) AverageBytesPerSecond() uint32 {
 	return f.SamplesPerSecond() * uint32(f.BlockAlign())
 }
 
+// BlockAlign returns the size of a sample frame. Each sample takes a whole number of bytes.
 func (f *commonMetaFormat) BlockAlign() uint16 {
-	return f.Channels() * f.SignificantBitsPerSample() / 8
+	return f.Channels() * ((f.SignificantBitsPerSample() + 7) / 8)
 }
 
 func (f *commonMetaFormat) ExtraField() []byte {
